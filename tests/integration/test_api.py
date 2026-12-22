@@ -1,0 +1,187 @@
+"""Integration tests for FastAPI endpoints with mocked Navigator and LLMProvider."""
+
+import json
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+
+from app.api.dependencies import get_automation_service
+from app.core.config import Settings
+from app.core.exceptions import DomainNotAllowedError, ErrorCode
+from app.main import create_app
+from app.repositories.in_memory import InMemoryExecutionRepository
+from app.schemas.browser import NavigationResult, PageContent
+from app.services.automation_service import AutomationService
+
+
+class FakeNavigator:
+    def __init__(self, *, error: Exception | None = None) -> None:
+        self.error = error
+
+    async def navigate_and_capture(self, url: str) -> NavigationResult:
+        if self.error is not None:
+            raise self.error
+        return NavigationResult(
+            requested_url=url,
+            final_url=url,
+            http_status=200,
+            duration_ms=12.5,
+            content=PageContent(
+                title="Books Demo",
+                final_url=url,
+                text="Sample Book £25.00 In stock",
+                original_text_length=28,
+                truncated=False,
+            ),
+        )
+
+
+class FakeLLMProvider:
+    def __init__(self, responses: list[str]) -> None:
+        self._responses = list(responses)
+
+    @property
+    def model_name(self) -> str:
+        return "mock-gemini"
+
+    async def generate_json(
+        self,
+        *,
+        prompt: str,
+        system_instruction: str,
+        timeout_seconds: int = 30,
+    ) -> str:
+        return self._responses.pop(0)
+
+
+def _build_client(service: AutomationService) -> TestClient:
+    application = create_app()
+    application.dependency_overrides[get_automation_service] = lambda: service
+    return TestClient(application)
+
+
+def test_root_and_health_endpoints() -> None:
+    application = create_app()
+    client = TestClient(application)
+
+    root_resp = client.get("/")
+    assert root_resp.status_code == 200
+    assert root_resp.json()["docs"] == "/docs"
+
+    health_resp = client.get("/api/v1/health")
+    assert health_resp.status_code == 200
+    assert health_resp.json()["status"] == "ok"
+
+    openapi_resp = client.get("/openapi.json")
+    assert openapi_resp.status_code == 200
+    assert "/api/v1/automations" in openapi_resp.json()["paths"]
+
+
+def test_create_and_retrieve_automation_success() -> None:
+    settings = Settings(allowed_domains="books.toscrape.com", max_pages_per_execution=5)
+    repo = InMemoryExecutionRepository()
+    provider = FakeLLMProvider(
+        [
+            json.dumps(
+                {
+                    "objective": "Extract books",
+                    "fields": ["title", "price"],
+                    "content_type": "catalog",
+                    "strategy": "catalog_list",
+                    "max_pages": 1,
+                }
+            ),
+            json.dumps(
+                {
+                    "items": [
+                        {
+                            "data": {"title": "Sample Book", "price": "£25.00"},
+                            "evidence": {"title": "Sample Book"},
+                        }
+                    ],
+                    "warnings": [],
+                }
+            ),
+        ]
+    )
+    service = AutomationService(
+        settings=settings,
+        repository=repo,
+        llm_provider=provider,
+        navigator=FakeNavigator(),  # type: ignore[arg-type]
+    )
+    client = _build_client(service)
+
+    create_resp = client.post(
+        "/api/v1/automations",
+        json={
+            "url": "https://books.toscrape.com/",
+            "instruction": "Extract books with title and price.",
+            "fields": ["title", "price"],
+            "max_pages": 10,
+        },
+    )
+    assert create_resp.status_code == 201
+    created = create_resp.json()
+    assert created["status"] == "completed"
+    assert created["item_count"] == 1
+    assert created["items"][0]["data"]["title"] == "Sample Book"
+    assert created["model"] == "mock-gemini"
+    assert any("clamped" in w for w in created["warnings"])
+
+    get_resp = client.get(f"/api/v1/automations/{created['execution_id']}")
+    assert get_resp.status_code == 200
+    assert get_resp.json()["execution_id"] == created["execution_id"]
+
+
+def test_create_automation_maps_domain_not_allowed_to_403() -> None:
+    settings = Settings(allowed_domains="books.toscrape.com")
+    repo = InMemoryExecutionRepository()
+    service = AutomationService(
+        settings=settings,
+        repository=repo,
+        llm_provider=FakeLLMProvider([]),
+        navigator=FakeNavigator(
+            error=DomainNotAllowedError("Domain 'example.com' is not allowed.")
+        ),  # type: ignore[arg-type]
+    )
+    client = _build_client(service)
+
+    resp = client.post(
+        "/api/v1/automations",
+        json={"url": "https://example.com/", "instruction": "Extract data."},
+    )
+    assert resp.status_code == 403
+    assert resp.json()["error_code"] == ErrorCode.DOMAIN_NOT_ALLOWED
+
+
+def test_create_automation_without_llm_provider_returns_502() -> None:
+    settings = Settings(allowed_domains="books.toscrape.com")
+    repo = InMemoryExecutionRepository()
+    service = AutomationService(
+        settings=settings,
+        repository=repo,
+        llm_provider=None,
+        navigator=FakeNavigator(),  # type: ignore[arg-type]
+    )
+    client = _build_client(service)
+
+    resp = client.post(
+        "/api/v1/automations",
+        json={"url": "https://books.toscrape.com/", "instruction": "Extract data."},
+    )
+    assert resp.status_code == 502
+    assert resp.json()["error_code"] == ErrorCode.LLM_PROVIDER_ERROR
+
+
+def test_get_unknown_execution_returns_404() -> None:
+    settings = Settings()
+    service = AutomationService(
+        settings=settings,
+        repository=InMemoryExecutionRepository(),
+        llm_provider=None,
+    )
+    client = _build_client(service)
+
+    resp = client.get(f"/api/v1/automations/{uuid4()}")
+    assert resp.status_code == 404
