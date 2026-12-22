@@ -1,0 +1,110 @@
+# WebPilot AI
+
+AI-powered web automation and structured data extraction using Python, Playwright, FastAPI and Gemini.
+
+> **Current status:** Phase 0 (Project Setup) and Phase 1 (Browser Automation) completed on the `developer` branch. Gemini extraction, FastAPI endpoints, exports, PostgreSQL persistence, and Docker are planned for upcoming phases.
+
+## Overview
+
+WebPilot AI combines deterministic browser automation (Playwright + Chromium) with strict URL security controls (allowlist and SSRF protection) to capture structured page content safely.
+
+## Implemented Features (Phase 0 & Phase 1)
+
+- Project setup with `pyproject.toml`, virtual environment, `ruff` (linting/formatting), and `pytest`.
+- Environment configuration via `pydantic-settings` and `.env.example`.
+- Standardized error categories (`INVALID_URL`, `DOMAIN_NOT_ALLOWED`, `UNSAFE_DESTINATION`, `NAVIGATION_TIMEOUT`, `PAGE_NOT_AVAILABLE`).
+- Structured JSON logging helper (without exposing secrets).
+- Security layer:
+  - Allows only `http` and `https` schemes.
+  - Rejects embedded credentials in URLs.
+  - Enforces a configurable domain allowlist (`ALLOWED_DOMAINS`).
+  - Blocks `localhost`, loopback, private, link-local, multicast, reserved, unspecified, and cloud metadata IP addresses.
+  - Validates DNS resolution before navigation and revalidates destinations after redirects/navigation requests.
+- `BrowserManager` async context manager with isolated Chromium contexts (no persistent cookies/storage, downloads disabled) and guaranteed cleanup.
+- `page_parser` for visible text extraction (removing `script`, `style`, and `noscript`), explicit content truncation, deterministic demo book list extraction (`books.toscrape.com`), and generic HTML table extraction.
+- Unit, integration (local HTML fixture), and E2E (`books.toscrape.com`) tests.
+
+## Requirements (Linux Mint)
+
+- Python 3.14+ (tested on Python 3.14.3, Linux Mint 22.3)
+- `venv` module (`python3-venv`)
+- Internet access for installing packages, Chromium, and running the optional E2E test against `https://books.toscrape.com/`
+
+## Setup & Installation
+
+```bash
+# Clone the repository (if not already present) and switch to developer branch
+git checkout developer
+
+# Create and activate virtual environment
+python3 -m venv .venv
+source .venv/bin/activate
+
+# Install project and dev dependencies
+pip install -e ".[dev]"
+
+# Install Playwright Chromium browser
+playwright install chromium
+
+# Copy environment template
+cp .env.example .env
+```
+
+> If Chromium reports missing OS libraries on a fresh Linux Mint installation, run:
+> ```bash
+> playwright install-deps chromium
+> ```
+
+## Configuration
+
+Variables in `.env` (defaults shown in `.env.example`):
+
+| Variable | Description | Default |
+|---|---|---|
+| `APP_ENV` | Application environment | `development` |
+| `BROWSER_NAME` | Browser engine (`chromium` only in MVP) | `chromium` |
+| `BROWSER_HEADLESS` | Run browser in headless mode | `true` |
+| `BROWSER_TIMEOUT_MS` | Navigation timeout in milliseconds | `30000` |
+| `MAX_CONTENT_CHARS` | Maximum visible text length captured | `30000` |
+| `ALLOWED_DOMAINS` | Comma-separated domain allowlist | `books.toscrape.com` |
+| `LOG_LEVEL` | Logging level | `INFO` |
+
+## Usage
+
+Run the Phase 1 demo script against the authorized demo site:
+
+```bash
+.venv/bin/python scripts/demo_navigate.py https://books.toscrape.com/
+```
+
+## Running Tests & Lint
+
+```bash
+# Lint and format check
+.venv/bin/ruff check .
+.venv/bin/ruff format --check .
+
+# Unit and local integration tests (no internet required)
+.venv/bin/pytest -m "not e2e"
+
+# End-to-end test against https://books.toscrape.com/
+.venv/bin/pytest -m e2e
+```
+
+## Security & Limitations
+
+- Only read-only navigation to explicitly allowed HTTP/HTTPS domains is permitted.
+- Private/internal IPs, loopback, link-local, and cloud metadata endpoints are blocked.
+- Does not bypass CAPTCHAs, paywalls, authentication, or anti-bot mechanisms.
+- `GEMINI_API_KEY`, `DATABASE_URL`, and API routes are not yet used in Phase 1.
+
+## Roadmap
+
+- **Phase 0:** Preparation & environment setup *(done)*
+- **Phase 1:** Browser automation with Playwright & URL security *(done)*
+- **Phase 2:** AI extraction (Gemini, AI Planner, LLM Extractor, Pydantic schemas)
+- **Phase 3:** REST API backend (FastAPI, OpenAPI/Swagger)
+- **Phase 4:** Export service (JSON, CSV, XLSX)
+- **Phase 5:** Persistence & quality (PostgreSQL, SQLAlchemy, Alembic)
+- **Phase 6:** Docker & CI/CD
+- **Phase 7:** Evolutions (pagination, async queues, React dashboard)
