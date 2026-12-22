@@ -15,6 +15,7 @@ class ErrorCode(StrEnum):
     LLM_PROVIDER_ERROR = "LLM_PROVIDER_ERROR"
     LLM_INVALID_OUTPUT = "LLM_INVALID_OUTPUT"
     VALIDATION_ERROR = "VALIDATION_ERROR"
+    EXPORT_ERROR = "EXPORT_ERROR"
     INTERNAL_ERROR = "INTERNAL_ERROR"
 
 
@@ -81,3 +82,10 @@ class DataValidationError(WebPilotError):
 
     def __init__(self, message: str) -> None:
         super().__init__(ErrorCode.VALIDATION_ERROR, message)
+
+
+class ExportError(WebPilotError):
+    """Raised when generating or resolving an exported file fails."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(ErrorCode.EXPORT_ERROR, message)

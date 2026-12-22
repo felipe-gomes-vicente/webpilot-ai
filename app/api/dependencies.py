@@ -7,6 +7,7 @@ from app.providers.base import LLMProvider
 from app.providers.gemini import GeminiProvider
 from app.repositories.in_memory import InMemoryExecutionRepository
 from app.services.automation_service import AutomationService
+from app.services.export_service import ExportService
 
 
 @lru_cache(maxsize=1)
@@ -32,10 +33,16 @@ def get_llm_provider() -> LLMProvider | None:
     )
 
 
+def get_export_service() -> ExportService:
+    """Return an ExportService pointing to the configured EXPORT_DIR."""
+    return ExportService(get_cached_settings().export_dir)
+
+
 def get_automation_service() -> AutomationService:
     """Construct an AutomationService with configured dependencies."""
     return AutomationService(
         settings=get_cached_settings(),
         repository=get_execution_repository(),
         llm_provider=get_llm_provider(),
+        export_service=get_export_service(),
     )

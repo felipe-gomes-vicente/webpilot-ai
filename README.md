@@ -2,13 +2,13 @@
 
 AI-powered web automation and structured data extraction using Python, Playwright, FastAPI and Gemini.
 
-> **Current status:** Phase 0 (Project Setup), Phase 1 (Browser Automation), Phase 2 (AI Extraction), and Phase 3 (API Backend) completed on the `developer` branch. Exports, PostgreSQL persistence, and Docker are planned for upcoming phases.
+> **Current status:** Phase 0 (Project Setup), Phase 1 (Browser Automation), Phase 2 (AI Extraction), Phase 3 (API Backend), and Phase 4 (Export) completed on the `developer` branch. PostgreSQL persistence and Docker are planned for upcoming phases.
 
 ## Overview
 
 WebPilot AI combines deterministic browser automation (Playwright + Chromium) with strict URL security controls (allowlist and SSRF protection) to capture structured page content safely.
 
-## Implemented Features (Phase 0 – Phase 3)
+## Implemented Features (Phase 0 – Phase 4)
 
 - Project setup with `pyproject.toml`, virtual environment, `ruff` (linting/formatting), and `pytest`.
 - Environment configuration via `pydantic-settings` and `.env.example`.
@@ -33,8 +33,12 @@ WebPilot AI combines deterministic browser automation (Playwright + Chromium) wi
   - `GET /api/v1/health` — health check endpoint.
   - `POST /api/v1/automations` — validates input, runs navigation + planning + extraction, stores execution record, and returns structured JSON.
   - `GET /api/v1/automations/{execution_id}` — retrieves execution status, metadata, and extracted items.
+  - `GET /api/v1/automations/{execution_id}/export?format=json|csv|xlsx` — downloads validated export files safely from `EXPORT_DIR`.
   - Standardized error responses without exposing stack traces or secrets.
   - In-memory execution repository (`app/repositories/in_memory.py`) for MVP (PostgreSQL planned for Phase 5).
+- Export service (Phase 4):
+  - Generates validated `JSON`, `CSV`, and `XLSX` files (`openpyxl`) scoped to `execution_id`.
+  - Enforces safe filenames and prevents path traversal outside `EXPORT_DIR`.
 - Unit, integration (local HTML fixture, mocked LLM, and FastAPI `TestClient`), and E2E (`books.toscrape.com`) tests.
 
 ## Requirements (Linux Mint)
@@ -121,8 +125,8 @@ Then open Swagger UI at `http://127.0.0.1:8000/docs`.
 - Only read-only navigation to explicitly allowed HTTP/HTTPS domains is permitted.
 - Private/internal IPs, loopback, link-local, and cloud metadata endpoints are blocked.
 - Does not bypass CAPTCHAs, paywalls, authentication, or anti-bot mechanisms.
-- `DATABASE_URL` and file export endpoints are not yet implemented in Phase 3.
-- Executions are stored in memory in Phase 3 and reset when the server restarts.
+- `DATABASE_URL` and PostgreSQL persistence are not yet implemented (planned for Phase 5).
+- Executions are stored in memory and reset when the server restarts.
 - No Gemini API key is required to run unit or local integration tests.
 
 ## Roadmap
@@ -131,7 +135,7 @@ Then open Swagger UI at `http://127.0.0.1:8000/docs`.
 - **Phase 1:** Browser automation with Playwright & URL security *(done)*
 - **Phase 2:** AI extraction (Gemini, AI Planner, LLM Extractor, Pydantic schemas) *(done)*
 - **Phase 3:** REST API backend (FastAPI, OpenAPI/Swagger) *(done)*
-- **Phase 4:** Export service (JSON, CSV, XLSX)
+- **Phase 4:** Export service (JSON, CSV, XLSX) *(done)*
 - **Phase 5:** Persistence & quality (PostgreSQL, SQLAlchemy, Alembic)
 - **Phase 6:** Docker & CI/CD
 - **Phase 7:** Evolutions (pagination, async queues, React dashboard)

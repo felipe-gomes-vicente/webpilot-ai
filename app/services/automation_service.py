@@ -17,6 +17,7 @@ from app.schemas.automation import (
     AutomationStatus,
     ErrorDetail,
 )
+from app.services.export_service import ExportService
 
 logger = get_logger(__name__)
 
@@ -31,11 +32,13 @@ class AutomationService:
         repository: InMemoryExecutionRepository,
         llm_provider: LLMProvider | None = None,
         navigator: Navigator | None = None,
+        export_service: ExportService | None = None,
     ) -> None:
         self.settings = settings
         self.repository = repository
         self.llm_provider = llm_provider
         self._navigator_override = navigator
+        self.export_service = export_service or ExportService(settings.export_dir)
 
     async def run_automation(self, request: AutomationRequest) -> AutomationResponse:
         """Execute an automation request, store the record, and return the response."""
@@ -102,6 +105,11 @@ class AutomationService:
                 requested_fields=request.fields or None,
             )
             extraction = await extractor.extract(plan=plan, page_content=nav_result.content)
+            export_files = self.export_service.export_items(
+                execution_id=execution_id,
+                items=extraction.items,
+                formats=request.output_formats,
+            )
 
             finished_at = datetime.now(UTC)
             record = record.model_copy(
@@ -113,6 +121,7 @@ class AutomationService:
                     "validation_status": extraction.validation_status,
                     "model": extraction.model,
                     "warnings": [*warnings, *extraction.warnings],
+                    "export_files": export_files,
                     "finished_at": finished_at,
                 }
             )

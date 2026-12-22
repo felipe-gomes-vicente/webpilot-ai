@@ -1,6 +1,7 @@
 """Integration tests for FastAPI endpoints with mocked Navigator and LLMProvider."""
 
 import json
+from pathlib import Path
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -12,6 +13,7 @@ from app.main import create_app
 from app.repositories.in_memory import InMemoryExecutionRepository
 from app.schemas.browser import NavigationResult, PageContent
 from app.services.automation_service import AutomationService
+from app.services.export_service import ExportService
 
 
 class FakeNavigator:
@@ -77,7 +79,7 @@ def test_root_and_health_endpoints() -> None:
     assert "/api/v1/automations" in openapi_resp.json()["paths"]
 
 
-def test_create_and_retrieve_automation_success() -> None:
+def test_create_and_retrieve_automation_success(tmp_path: Path) -> None:
     settings = Settings(allowed_domains="books.toscrape.com", max_pages_per_execution=5)
     repo = InMemoryExecutionRepository()
     provider = FakeLLMProvider(
@@ -109,6 +111,7 @@ def test_create_and_retrieve_automation_success() -> None:
         repository=repo,
         llm_provider=provider,
         navigator=FakeNavigator(),  # type: ignore[arg-type]
+        export_service=ExportService(tmp_path),
     )
     client = _build_client(service)
 
@@ -118,20 +121,32 @@ def test_create_and_retrieve_automation_success() -> None:
             "url": "https://books.toscrape.com/",
             "instruction": "Extract books with title and price.",
             "fields": ["title", "price"],
+            "output_formats": ["json", "csv", "xlsx"],
             "max_pages": 10,
         },
     )
     assert create_resp.status_code == 201
     created = create_resp.json()
+    execution_id = created["execution_id"]
     assert created["status"] == "completed"
     assert created["item_count"] == 1
     assert created["items"][0]["data"]["title"] == "Sample Book"
     assert created["model"] == "mock-gemini"
+    assert created["export_files"] == [
+        f"{execution_id}.json",
+        f"{execution_id}.csv",
+        f"{execution_id}.xlsx",
+    ]
     assert any("clamped" in w for w in created["warnings"])
 
-    get_resp = client.get(f"/api/v1/automations/{created['execution_id']}")
+    get_resp = client.get(f"/api/v1/automations/{execution_id}")
     assert get_resp.status_code == 200
-    assert get_resp.json()["execution_id"] == created["execution_id"]
+    assert get_resp.json()["execution_id"] == execution_id
+
+    for fmt in ("json", "csv", "xlsx"):
+        export_resp = client.get(f"/api/v1/automations/{execution_id}/export?format={fmt}")
+        assert export_resp.status_code == 200
+        assert len(export_resp.content) > 0
 
 
 def test_create_automation_maps_domain_not_allowed_to_403() -> None:
