@@ -2,17 +2,17 @@
 
 AI-powered web automation and structured data extraction using Python, Playwright, FastAPI and Gemini.
 
-> **Current status:** Phase 0 (Project Setup) and Phase 1 (Browser Automation) completed on the `developer` branch. Gemini extraction, FastAPI endpoints, exports, PostgreSQL persistence, and Docker are planned for upcoming phases.
+> **Current status:** Phase 0 (Project Setup), Phase 1 (Browser Automation), and Phase 2 (AI Extraction) completed on the `developer` branch. FastAPI endpoints, exports, PostgreSQL persistence, and Docker are planned for upcoming phases.
 
 ## Overview
 
 WebPilot AI combines deterministic browser automation (Playwright + Chromium) with strict URL security controls (allowlist and SSRF protection) to capture structured page content safely.
 
-## Implemented Features (Phase 0 & Phase 1)
+## Implemented Features (Phase 0, Phase 1 & Phase 2)
 
 - Project setup with `pyproject.toml`, virtual environment, `ruff` (linting/formatting), and `pytest`.
 - Environment configuration via `pydantic-settings` and `.env.example`.
-- Standardized error categories (`INVALID_URL`, `DOMAIN_NOT_ALLOWED`, `UNSAFE_DESTINATION`, `NAVIGATION_TIMEOUT`, `PAGE_NOT_AVAILABLE`).
+- Standardized error categories (`INVALID_URL`, `DOMAIN_NOT_ALLOWED`, `UNSAFE_DESTINATION`, `NAVIGATION_TIMEOUT`, `PAGE_NOT_AVAILABLE`, `LLM_PROVIDER_ERROR`, `LLM_INVALID_OUTPUT`, `VALIDATION_ERROR`).
 - Structured JSON logging helper (without exposing secrets).
 - Security layer:
   - Allows only `http` and `https` schemes.
@@ -22,7 +22,12 @@ WebPilot AI combines deterministic browser automation (Playwright + Chromium) wi
   - Validates DNS resolution before navigation and revalidates destinations after redirects/navigation requests.
 - `BrowserManager` async context manager with isolated Chromium contexts (no persistent cookies/storage, downloads disabled) and guaranteed cleanup.
 - `page_parser` for visible text extraction (removing `script`, `style`, and `noscript`), explicit content truncation, deterministic demo book list extraction (`books.toscrape.com`), and generic HTML table extraction.
-- Unit, integration (local HTML fixture), and E2E (`books.toscrape.com`) tests.
+- AI extraction layer (Phase 2):
+  - Swappable `LLMProvider` protocol (`app/providers/base.py`).
+  - `GeminiProvider` adapter using the official `google-genai` SDK with timeout handling.
+  - `AIPlanner` producing validated, security-bounded `ExtractionPlan` objects (clamping `max_pages` to server limits).
+  - `LLMExtractor` treating page content and instructions as untrusted data, preserving missing fields as `null`, keeping textual `evidence` and provenance, validating with Pydantic, and retrying at most once on invalid JSON/schema errors.
+- Unit, integration (local HTML fixture with mocked LLM), and E2E (`books.toscrape.com`) tests.
 
 ## Requirements (Linux Mint)
 
@@ -62,6 +67,10 @@ Variables in `.env` (defaults shown in `.env.example`):
 | Variable | Description | Default |
 |---|---|---|
 | `APP_ENV` | Application environment | `development` |
+| `GEMINI_API_KEY` | Google Gemini API key (required for `scripts/demo_extract.py`) | *(empty)* |
+| `GEMINI_MODEL` | Gemini model name | `gemini-2.5-flash` |
+| `LLM_TIMEOUT_SECONDS` | Timeout for LLM requests | `30` |
+| `LLM_MAX_CORRECTION_RETRIES` | Max retries on invalid LLM output | `1` |
 | `BROWSER_NAME` | Browser engine (`chromium` only in MVP) | `chromium` |
 | `BROWSER_HEADLESS` | Run browser in headless mode | `true` |
 | `BROWSER_TIMEOUT_MS` | Navigation timeout in milliseconds | `30000` |
@@ -75,6 +84,12 @@ Run the Phase 1 demo script against the authorized demo site:
 
 ```bash
 .venv/bin/python scripts/demo_navigate.py https://books.toscrape.com/
+```
+
+Run the Phase 2 AI extraction demo (requires `GEMINI_API_KEY` in `.env`):
+
+```bash
+.venv/bin/python scripts/demo_extract.py https://books.toscrape.com/ "Extract books with title, price, availability and rating."
 ```
 
 ## Running Tests & Lint
@@ -96,13 +111,14 @@ Run the Phase 1 demo script against the authorized demo site:
 - Only read-only navigation to explicitly allowed HTTP/HTTPS domains is permitted.
 - Private/internal IPs, loopback, link-local, and cloud metadata endpoints are blocked.
 - Does not bypass CAPTCHAs, paywalls, authentication, or anti-bot mechanisms.
-- `GEMINI_API_KEY`, `DATABASE_URL`, and API routes are not yet used in Phase 1.
+- `DATABASE_URL` and REST API routes are not yet used in Phase 2.
+- No Gemini API key is required to run unit or local integration tests.
 
 ## Roadmap
 
 - **Phase 0:** Preparation & environment setup *(done)*
 - **Phase 1:** Browser automation with Playwright & URL security *(done)*
-- **Phase 2:** AI extraction (Gemini, AI Planner, LLM Extractor, Pydantic schemas)
+- **Phase 2:** AI extraction (Gemini, AI Planner, LLM Extractor, Pydantic schemas) *(done)*
 - **Phase 3:** REST API backend (FastAPI, OpenAPI/Swagger)
 - **Phase 4:** Export service (JSON, CSV, XLSX)
 - **Phase 5:** Persistence & quality (PostgreSQL, SQLAlchemy, Alembic)

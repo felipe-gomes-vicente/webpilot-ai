@@ -12,6 +12,9 @@ class ErrorCode(StrEnum):
     NAVIGATION_TIMEOUT = "NAVIGATION_TIMEOUT"
     PAGE_NOT_AVAILABLE = "PAGE_NOT_AVAILABLE"
     CONTENT_TOO_LARGE = "CONTENT_TOO_LARGE"
+    LLM_PROVIDER_ERROR = "LLM_PROVIDER_ERROR"
+    LLM_INVALID_OUTPUT = "LLM_INVALID_OUTPUT"
+    VALIDATION_ERROR = "VALIDATION_ERROR"
     INTERNAL_ERROR = "INTERNAL_ERROR"
 
 
@@ -57,3 +60,24 @@ class PageNotAvailableError(WebPilotError):
 
     def __init__(self, message: str) -> None:
         super().__init__(ErrorCode.PAGE_NOT_AVAILABLE, message)
+
+
+class LLMProviderError(WebPilotError):
+    """Raised when the configured LLM provider fails or times out."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(ErrorCode.LLM_PROVIDER_ERROR, message)
+
+
+class LLMInvalidOutputError(WebPilotError):
+    """Raised when the LLM returns non-JSON or structurally invalid output."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(ErrorCode.LLM_INVALID_OUTPUT, message)
+
+
+class DataValidationError(WebPilotError):
+    """Raised when extracted data fails Pydantic validation."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(ErrorCode.VALIDATION_ERROR, message)
