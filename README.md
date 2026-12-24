@@ -2,13 +2,13 @@
 
 AI-powered web automation and structured data extraction using Python, Playwright, FastAPI and Gemini.
 
-> **Current status:** Phase 0 through Phase 5 completed on the `developer` branch. Docker & CI/CD are planned for Phase 6.
+> **Current status:** Phase 0 through Phase 6 completed on the `developer` branch. Evolution features (pagination, async queues, dashboard) are planned for Phase 7.
 
 ## Overview
 
 WebPilot AI combines deterministic browser automation (Playwright + Chromium) with strict URL security controls (allowlist and SSRF protection) to capture structured page content safely.
 
-## Implemented Features (Phase 0 – Phase 5)
+## Implemented Features (Phase 0 – Phase 6)
 
 - Project setup with `pyproject.toml`, virtual environment, `ruff` (linting/formatting), and `pytest`.
 - Environment configuration via `pydantic-settings` and `.env.example`.
@@ -43,6 +43,10 @@ WebPilot AI combines deterministic browser automation (Playwright + Chromium) wi
   - SQLAlchemy 2.0 ORM model (`automation_executions`) and `SqlAlchemyExecutionRepository` supporting PostgreSQL (`postgresql+psycopg://...`) and SQLite (for local tests).
   - Alembic migrations (`alembic/versions/0001_create_automation_executions.py`).
   - Integration tests covering Alembic `upgrade`/`downgrade` and repository persistence.
+- Docker & CI/CD (Phase 6):
+  - `Dockerfile` (Python 3.14-slim + Playwright Chromium + non-root user) and `.dockerignore`.
+  - `docker-compose.yml` running FastAPI + PostgreSQL 17 with healthchecks and persistent volumes.
+  - GitHub Actions workflow (`.github/workflows/ci.yml`) running `ruff` checks and offline `pytest` suite.
 - Unit, integration (local HTML fixture, mocked LLM, and FastAPI `TestClient`), and E2E (`books.toscrape.com`) tests.
 
 ## Requirements (Linux Mint)
@@ -117,6 +121,21 @@ Run the FastAPI server locally:
 
 Then open Swagger UI at `http://127.0.0.1:8000/docs`.
 
+### Running with Docker Compose (API + PostgreSQL)
+
+```bash
+# Copy environment template and configure GEMINI_API_KEY if using AI extraction
+cp .env.example .env
+
+# Build and start PostgreSQL + FastAPI (runs Alembic migrations automatically)
+docker compose up --build
+
+# Stop containers (add -v to remove database volume)
+docker compose down
+```
+
+Then open Swagger UI at `http://127.0.0.1:8000/docs`.
+
 ## Running Tests & Lint
 
 ```bash
@@ -147,5 +166,5 @@ Then open Swagger UI at `http://127.0.0.1:8000/docs`.
 - **Phase 3:** REST API backend (FastAPI, OpenAPI/Swagger) *(done)*
 - **Phase 4:** Export service (JSON, CSV, XLSX) *(done)*
 - **Phase 5:** Persistence & quality (PostgreSQL, SQLAlchemy, Alembic) *(done)*
-- **Phase 6:** Docker & CI/CD
+- **Phase 6:** Docker & CI/CD *(done)*
 - **Phase 7:** Evolutions (pagination, async queues, React dashboard)
