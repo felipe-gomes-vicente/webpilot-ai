@@ -10,7 +10,7 @@ from app.core.config import Settings
 from app.core.exceptions import ErrorCode, WebPilotError
 from app.core.logging import get_logger
 from app.providers.base import LLMProvider
-from app.repositories.in_memory import InMemoryExecutionRepository
+from app.repositories.base import ExecutionRepository
 from app.schemas.automation import (
     AutomationRequest,
     AutomationResponse,
@@ -29,7 +29,7 @@ class AutomationService:
         self,
         *,
         settings: Settings,
-        repository: InMemoryExecutionRepository,
+        repository: ExecutionRepository,
         llm_provider: LLMProvider | None = None,
         navigator: Navigator | None = None,
         export_service: ExportService | None = None,

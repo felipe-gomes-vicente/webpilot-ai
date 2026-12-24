@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     llm_timeout_seconds: int = Field(default=30, ge=5, le=120)
     llm_max_correction_retries: int = Field(default=1, ge=0, le=2)
 
+    database_url: str = Field(default="")
+
     browser_name: str = Field(default="chromium")
     browser_headless: bool = Field(default=True)
     browser_timeout_ms: int = Field(default=30_000, ge=1_000, le=120_000)

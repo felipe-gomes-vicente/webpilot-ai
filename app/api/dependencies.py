@@ -5,7 +5,9 @@ from functools import lru_cache
 from app.core.config import Settings, get_settings
 from app.providers.base import LLMProvider
 from app.providers.gemini import GeminiProvider
+from app.repositories.base import ExecutionRepository
 from app.repositories.in_memory import InMemoryExecutionRepository
+from app.repositories.sqlalchemy_repo import SqlAlchemyExecutionRepository
 from app.services.automation_service import AutomationService
 from app.services.export_service import ExportService
 
@@ -17,8 +19,11 @@ def get_cached_settings() -> Settings:
 
 
 @lru_cache(maxsize=1)
-def get_execution_repository() -> InMemoryExecutionRepository:
-    """Return the singleton in-memory repository (replaced by PostgreSQL in Phase 5)."""
+def get_execution_repository() -> ExecutionRepository:
+    """Return SQLAlchemy repository when DATABASE_URL is set, otherwise in-memory."""
+    settings = get_cached_settings()
+    if settings.database_url.strip():
+        return SqlAlchemyExecutionRepository(settings.database_url.strip())
     return InMemoryExecutionRepository()
 
 

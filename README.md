@@ -2,13 +2,13 @@
 
 AI-powered web automation and structured data extraction using Python, Playwright, FastAPI and Gemini.
 
-> **Current status:** Phase 0 (Project Setup), Phase 1 (Browser Automation), Phase 2 (AI Extraction), Phase 3 (API Backend), and Phase 4 (Export) completed on the `developer` branch. PostgreSQL persistence and Docker are planned for upcoming phases.
+> **Current status:** Phase 0 through Phase 5 completed on the `developer` branch. Docker & CI/CD are planned for Phase 6.
 
 ## Overview
 
 WebPilot AI combines deterministic browser automation (Playwright + Chromium) with strict URL security controls (allowlist and SSRF protection) to capture structured page content safely.
 
-## Implemented Features (Phase 0 – Phase 4)
+## Implemented Features (Phase 0 – Phase 5)
 
 - Project setup with `pyproject.toml`, virtual environment, `ruff` (linting/formatting), and `pytest`.
 - Environment configuration via `pydantic-settings` and `.env.example`.
@@ -35,10 +35,14 @@ WebPilot AI combines deterministic browser automation (Playwright + Chromium) wi
   - `GET /api/v1/automations/{execution_id}` — retrieves execution status, metadata, and extracted items.
   - `GET /api/v1/automations/{execution_id}/export?format=json|csv|xlsx` — downloads validated export files safely from `EXPORT_DIR`.
   - Standardized error responses without exposing stack traces or secrets.
-  - In-memory execution repository (`app/repositories/in_memory.py`) for MVP (PostgreSQL planned for Phase 5).
+  - Repository abstraction (`ExecutionRepository`) with `InMemoryExecutionRepository` fallback when `DATABASE_URL` is unset.
 - Export service (Phase 4):
   - Generates validated `JSON`, `CSV`, and `XLSX` files (`openpyxl`) scoped to `execution_id`.
   - Enforces safe filenames and prevents path traversal outside `EXPORT_DIR`.
+- Persistence & quality (Phase 5):
+  - SQLAlchemy 2.0 ORM model (`automation_executions`) and `SqlAlchemyExecutionRepository` supporting PostgreSQL (`postgresql+psycopg://...`) and SQLite (for local tests).
+  - Alembic migrations (`alembic/versions/0001_create_automation_executions.py`).
+  - Integration tests covering Alembic `upgrade`/`downgrade` and repository persistence.
 - Unit, integration (local HTML fixture, mocked LLM, and FastAPI `TestClient`), and E2E (`books.toscrape.com`) tests.
 
 ## Requirements (Linux Mint)
@@ -83,6 +87,7 @@ Variables in `.env` (defaults shown in `.env.example`):
 | `GEMINI_MODEL` | Gemini model name | `gemini-2.5-flash` |
 | `LLM_TIMEOUT_SECONDS` | Timeout for LLM requests | `30` |
 | `LLM_MAX_CORRECTION_RETRIES` | Max retries on invalid LLM output | `1` |
+| `DATABASE_URL` | SQLAlchemy DB URL (e.g. `postgresql+psycopg://user:pass@localhost:5432/webpilot`). Empty uses in-memory storage. | *(empty)* |
 | `BROWSER_NAME` | Browser engine (`chromium` only in MVP) | `chromium` |
 | `BROWSER_HEADLESS` | Run browser in headless mode | `true` |
 | `BROWSER_TIMEOUT_MS` | Navigation timeout in milliseconds | `30000` |
@@ -96,6 +101,12 @@ Run the Phase 1 demo script against the authorized demo site:
 
 ```bash
 .venv/bin/python scripts/demo_navigate.py https://books.toscrape.com/
+```
+
+Apply database migrations (when `DATABASE_URL` is configured):
+
+```bash
+.venv/bin/alembic upgrade head
 ```
 
 Run the FastAPI server locally:
@@ -125,9 +136,8 @@ Then open Swagger UI at `http://127.0.0.1:8000/docs`.
 - Only read-only navigation to explicitly allowed HTTP/HTTPS domains is permitted.
 - Private/internal IPs, loopback, link-local, and cloud metadata endpoints are blocked.
 - Does not bypass CAPTCHAs, paywalls, authentication, or anti-bot mechanisms.
-- `DATABASE_URL` and PostgreSQL persistence are not yet implemented (planned for Phase 5).
-- Executions are stored in memory and reset when the server restarts.
-- No Gemini API key is required to run unit or local integration tests.
+- When `DATABASE_URL` is empty, executions are stored in memory and reset on server restart.
+- No Gemini API key or running PostgreSQL instance is required to run unit or local integration tests.
 
 ## Roadmap
 
@@ -136,6 +146,6 @@ Then open Swagger UI at `http://127.0.0.1:8000/docs`.
 - **Phase 2:** AI extraction (Gemini, AI Planner, LLM Extractor, Pydantic schemas) *(done)*
 - **Phase 3:** REST API backend (FastAPI, OpenAPI/Swagger) *(done)*
 - **Phase 4:** Export service (JSON, CSV, XLSX) *(done)*
-- **Phase 5:** Persistence & quality (PostgreSQL, SQLAlchemy, Alembic)
+- **Phase 5:** Persistence & quality (PostgreSQL, SQLAlchemy, Alembic) *(done)*
 - **Phase 6:** Docker & CI/CD
 - **Phase 7:** Evolutions (pagination, async queues, React dashboard)
