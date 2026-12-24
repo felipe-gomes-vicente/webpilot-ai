@@ -32,6 +32,7 @@ class PageContent(BaseModel):
     truncated: bool = False
     books: list[ExtractedBook] = Field(default_factory=list)
     tables: list[HtmlTable] = Field(default_factory=list)
+    next_url: str | None = None
 
 
 class NavigationResult(BaseModel):

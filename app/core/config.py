@@ -16,11 +16,14 @@ class Settings(BaseSettings):
     app_env: str = Field(default="development")
     app_host: str = Field(default="127.0.0.1")
     app_port: int = Field(default=8000, ge=1, le=65535)
+    api_key: str = Field(default="")
 
     gemini_api_key: str = Field(default="")
     gemini_model: str = Field(default="gemini-2.5-flash")
     llm_timeout_seconds: int = Field(default=30, ge=5, le=120)
     llm_max_correction_retries: int = Field(default=1, ge=0, le=2)
+
+    database_url: str = Field(default="")
 
     browser_name: str = Field(default="chromium")
     browser_headless: bool = Field(default=True)

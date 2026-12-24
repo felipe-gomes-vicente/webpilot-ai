@@ -3,14 +3,20 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from fastapi.responses import FileResponse
 
-from app.api.dependencies import get_automation_service
+from app.api.dependencies import get_automation_service, verify_api_key
 from app.core.exceptions import ErrorCode
-from app.schemas.automation import AutomationRequest, AutomationResponse
+from app.schemas.automation import AutomationRequest, AutomationResponse, OutputFormat
 from app.services.automation_service import AutomationService
+from app.services.export_service import MEDIA_TYPES
 
-router = APIRouter(prefix="/automations", tags=["automations"])
+router = APIRouter(
+    prefix="/automations",
+    tags=["automations"],
+    dependencies=[Depends(verify_api_key)],
+)
 
 
 @router.post(
@@ -25,6 +31,36 @@ async def create_automation(
 ) -> AutomationResponse:
     """Validate URL, navigate, plan, extract structured data, and return the result."""
     return await service.run_automation(payload)
+
+
+@router.get(
+    "",
+    response_model=list[AutomationResponse],
+    summary="List automation executions (most recent first)",
+)
+async def list_automations(
+    service: Annotated[AutomationService, Depends(get_automation_service)],
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[AutomationResponse]:
+    """Return recent executions for dashboards and history views."""
+    return service.list_executions(limit=limit)
+
+
+@router.post(
+    "/async",
+    response_model=AutomationResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Queue an extraction automation for background execution",
+)
+async def create_automation_async(
+    payload: AutomationRequest,
+    background_tasks: BackgroundTasks,
+    service: Annotated[AutomationService, Depends(get_automation_service)],
+) -> AutomationResponse:
+    """Enqueue an automation and return 202 Accepted immediately with status='queued'."""
+    record = service.queue_automation(payload)
+    background_tasks.add_task(service.execute_queued, record.execution_id, payload)
+    return record
 
 
 @router.get(
@@ -47,3 +83,44 @@ async def get_automation(
             },
         )
     return record
+
+
+@router.get(
+    "/{execution_id}/export",
+    response_class=FileResponse,
+    summary="Download an exported file for an execution",
+)
+async def download_export(
+    execution_id: UUID,
+    service: Annotated[AutomationService, Depends(get_automation_service)],
+    export_format: Annotated[OutputFormat, Query(alias="format")] = OutputFormat.JSON,
+) -> FileResponse:
+    """Validate execution and return the requested export file safely."""
+    record = service.get_execution(execution_id)
+    if record is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "error_code": ErrorCode.PAGE_NOT_AVAILABLE,
+                "message": f"Execution '{execution_id}' was not found.",
+            },
+        )
+
+    export_path = service.export_service.get_export_path(execution_id, export_format)
+    if export_path is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "error_code": ErrorCode.EXPORT_ERROR,
+                "message": (
+                    f"Export format '{export_format.value}' is not available "
+                    f"for execution '{execution_id}'."
+                ),
+            },
+        )
+
+    return FileResponse(
+        path=export_path,
+        media_type=MEDIA_TYPES[export_format],
+        filename=export_path.name,
+    )
