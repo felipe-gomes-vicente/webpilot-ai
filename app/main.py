@@ -3,7 +3,7 @@
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
-from app.api.routes import automations, health
+from app.api.routes import automations, health, metrics
 from app.core.config import get_settings
 from app.core.exceptions import ErrorCode, WebPilotError
 from app.core.logging import configure_logging
@@ -19,6 +19,7 @@ _ERROR_STATUS_MAP: dict[ErrorCode, int] = {
     ErrorCode.LLM_INVALID_OUTPUT: status.HTTP_502_BAD_GATEWAY,
     ErrorCode.VALIDATION_ERROR: status.HTTP_422_UNPROCESSABLE_CONTENT,
     ErrorCode.EXPORT_ERROR: status.HTTP_500_INTERNAL_SERVER_ERROR,
+    ErrorCode.UNAUTHORIZED: status.HTTP_401_UNAUTHORIZED,
     ErrorCode.INTERNAL_ERROR: status.HTTP_500_INTERNAL_SERVER_ERROR,
 }
 
@@ -69,6 +70,7 @@ def create_app() -> FastAPI:
 
     application.include_router(health.router, prefix="/api/v1")
     application.include_router(automations.router, prefix="/api/v1")
+    application.include_router(metrics.router, prefix="/api/v1")
     return application
 
 

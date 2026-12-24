@@ -3,16 +3,20 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from fastapi.responses import FileResponse
 
-from app.api.dependencies import get_automation_service
+from app.api.dependencies import get_automation_service, verify_api_key
 from app.core.exceptions import ErrorCode
 from app.schemas.automation import AutomationRequest, AutomationResponse, OutputFormat
 from app.services.automation_service import AutomationService
 from app.services.export_service import MEDIA_TYPES
 
-router = APIRouter(prefix="/automations", tags=["automations"])
+router = APIRouter(
+    prefix="/automations",
+    tags=["automations"],
+    dependencies=[Depends(verify_api_key)],
+)
 
 
 @router.post(
@@ -27,6 +31,36 @@ async def create_automation(
 ) -> AutomationResponse:
     """Validate URL, navigate, plan, extract structured data, and return the result."""
     return await service.run_automation(payload)
+
+
+@router.get(
+    "",
+    response_model=list[AutomationResponse],
+    summary="List automation executions (most recent first)",
+)
+async def list_automations(
+    service: Annotated[AutomationService, Depends(get_automation_service)],
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[AutomationResponse]:
+    """Return recent executions for dashboards and history views."""
+    return service.list_executions(limit=limit)
+
+
+@router.post(
+    "/async",
+    response_model=AutomationResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Queue an extraction automation for background execution",
+)
+async def create_automation_async(
+    payload: AutomationRequest,
+    background_tasks: BackgroundTasks,
+    service: Annotated[AutomationService, Depends(get_automation_service)],
+) -> AutomationResponse:
+    """Enqueue an automation and return 202 Accepted immediately with status='queued'."""
+    record = service.queue_automation(payload)
+    background_tasks.add_task(service.execute_queued, record.execution_id, payload)
+    return record
 
 
 @router.get(

@@ -11,6 +11,7 @@ from app.core.config import Settings
 from app.core.exceptions import DomainNotAllowedError, ErrorCode
 from app.main import create_app
 from app.repositories.in_memory import InMemoryExecutionRepository
+from app.schemas.automation import AutomationRequest
 from app.schemas.browser import NavigationResult, PageContent
 from app.services.automation_service import AutomationService
 from app.services.export_service import ExportService
@@ -187,6 +188,33 @@ def test_create_automation_without_llm_provider_returns_502() -> None:
     )
     assert resp.status_code == 502
     assert resp.json()["error_code"] == ErrorCode.LLM_PROVIDER_ERROR
+
+
+def test_list_automations_returns_recent_first() -> None:
+    settings = Settings(allowed_domains="books.toscrape.com")
+    repo = InMemoryExecutionRepository()
+    service = AutomationService(
+        settings=settings,
+        repository=repo,
+        llm_provider=None,
+        navigator=FakeNavigator(),  # type: ignore[arg-type]
+    )
+    client = _build_client(service)
+
+    first = service.queue_automation(
+        AutomationRequest(url="https://books.toscrape.com/", instruction="First")
+    )
+    second = service.queue_automation(
+        AutomationRequest(url="https://books.toscrape.com/", instruction="Second")
+    )
+
+    resp = client.get("/api/v1/automations?limit=10")
+    assert resp.status_code == 200
+    ids = [record["execution_id"] for record in resp.json()]
+    assert ids == [str(second.execution_id), str(first.execution_id)]
+
+    limited = client.get("/api/v1/automations?limit=1")
+    assert len(limited.json()) == 1
 
 
 def test_get_unknown_execution_returns_404() -> None:

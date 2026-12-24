@@ -127,14 +127,45 @@ async def extract_tables(page: Page) -> list[HtmlTable]:
     ]
 
 
+async def extract_next_page_url(page: Page, base_url: str) -> str | None:
+    """Detect an explicit 'next' pagination link in the DOM and resolve it to an absolute URL."""
+    href: str | None = await page.evaluate(
+        """() => {
+            const selectors = [
+                'a[rel="next"]',
+                'li.next a[href]',
+                'a.next[href]',
+            ];
+            for (const selector of selectors) {
+                const el = document.querySelector(selector);
+                if (el && el.getAttribute('href')) {
+                    return el.getAttribute('href').trim();
+                }
+            }
+            const candidates = Array.from(document.querySelectorAll('a[href]'));
+            for (const link of candidates) {
+                const label = (link.textContent || '').trim().toLowerCase();
+                if (label === 'next' || label === 'next page' || label === 'próxima') {
+                    return link.getAttribute('href').trim();
+                }
+            }
+            return null;
+        }"""
+    )
+    if not href or href.startswith("#") or href.lower().startswith("javascript:"):
+        return None
+    return urljoin(base_url, href)
+
+
 async def parse_page(page: Page, *, max_content_chars: int = 30_000) -> PageContent:
-    """Capture title, final URL, truncated text, books, and tables from a page."""
+    """Capture title, final URL, truncated text, books, tables, and next pagination link."""
     title = (await page.title()).strip()
     final_url = page.url
     raw_text = await extract_visible_text(page)
     text, original_length, truncated = truncate_text(raw_text, max_content_chars)
     books = await extract_books_catalog(page, final_url)
     tables = await extract_tables(page)
+    next_url = await extract_next_page_url(page, final_url)
 
     return PageContent(
         title=title,
@@ -144,4 +175,5 @@ async def parse_page(page: Page, *, max_content_chars: int = 30_000) -> PageCont
         truncated=truncated,
         books=books,
         tables=tables,
+        next_url=next_url,
     )

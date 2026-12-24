@@ -40,19 +40,76 @@ class AutomationService:
         self._navigator_override = navigator
         self.export_service = export_service or ExportService(settings.export_dir)
 
-    async def run_automation(self, request: AutomationRequest) -> AutomationResponse:
-        """Execute an automation request, store the record, and return the response."""
+    def queue_automation(self, request: AutomationRequest) -> AutomationResponse:
+        """Create and persist a queued execution record for background processing."""
         execution_id = uuid4()
         started_at = datetime.now(UTC)
         warnings: list[str] = []
 
-        effective_max_pages = min(request.max_pages, self.settings.max_pages_per_execution)
         if request.max_pages > self.settings.max_pages_per_execution:
             warnings.append(
                 f"Requested max_pages ({request.max_pages}) exceeded server limit "
                 f"({self.settings.max_pages_per_execution}) and was clamped."
             )
 
+        record = AutomationResponse(
+            execution_id=execution_id,
+            status=AutomationStatus.QUEUED,
+            source_url=request.url,
+            instruction=request.instruction,
+            warnings=warnings,
+            started_at=started_at,
+        )
+        self.repository.save(record)
+        logger.info(
+            "Queued automation execution",
+            extra={
+                "execution_id": str(execution_id),
+                "stage": "automation_queued",
+                "url": request.url,
+            },
+        )
+        return record
+
+    async def execute_queued(
+        self,
+        execution_id: UUID,
+        request: AutomationRequest,
+    ) -> AutomationResponse:
+        """Execute a previously queued automation, capturing failures in the repository."""
+        existing = self.repository.get(execution_id)
+        if existing is None:
+            existing = AutomationResponse(
+                execution_id=execution_id,
+                status=AutomationStatus.QUEUED,
+                source_url=request.url,
+                instruction=request.instruction,
+                started_at=datetime.now(UTC),
+            )
+            self.repository.save(existing)
+
+        try:
+            return await self._execute(existing, request)
+        except WebPilotError:
+            updated = self.repository.get(execution_id)
+            if updated is not None:
+                return updated
+            raise
+
+    async def run_automation(self, request: AutomationRequest) -> AutomationResponse:
+        """Execute an automation synchronously, store the record, and return the response."""
+        record = self.queue_automation(request)
+        return await self._execute(record, request)
+
+    async def _execute(
+        self,
+        record: AutomationResponse,
+        request: AutomationRequest,
+    ) -> AutomationResponse:
+        """Run navigation, planning, extraction, and export for an execution record."""
+        execution_id = record.execution_id
+        warnings = list(record.warnings)
+        effective_max_pages = min(request.max_pages, self.settings.max_pages_per_execution)
         effective_timeout_s = min(request.timeout_seconds, self.settings.max_execution_seconds)
         timeout_ms = min(effective_timeout_s * 1000, self.settings.browser_timeout_ms)
 
@@ -65,14 +122,7 @@ class AutomationService:
             },
         )
 
-        record = AutomationResponse(
-            execution_id=execution_id,
-            status=AutomationStatus.RUNNING,
-            source_url=request.url,
-            instruction=request.instruction,
-            warnings=warnings,
-            started_at=started_at,
-        )
+        record = record.model_copy(update={"status": AutomationStatus.RUNNING})
         self.repository.save(record)
 
         try:
@@ -99,15 +149,37 @@ class AutomationService:
                 timeout_seconds=min(effective_timeout_s, self.settings.llm_timeout_seconds),
             )
 
-            nav_result = await navigator.navigate_and_capture(request.url)
+            if effective_max_pages > 1 and hasattr(navigator, "navigate_multiple"):
+                nav_results = await navigator.navigate_multiple(
+                    request.url,
+                    max_pages=effective_max_pages,
+                )
+            else:
+                nav_results = [await navigator.navigate_and_capture(request.url)]
+
             plan = await planner.create_plan(
                 instruction=request.instruction,
                 requested_fields=request.fields or None,
             )
-            extraction = await extractor.extract(plan=plan, page_content=nav_result.content)
+
+            all_items = []
+            extraction_warnings: list[str] = []
+            validation_status = "valid"
+            model_name: str | None = None
+
+            for page_index, nav_result in enumerate(nav_results, start=1):
+                extraction = await extractor.extract(plan=plan, page_content=nav_result.content)
+                all_items.extend(extraction.items)
+                model_name = extraction.model
+                validation_status = extraction.validation_status
+                for warning in extraction.warnings:
+                    prefixed = f"[page {page_index}] {warning}" if len(nav_results) > 1 else warning
+                    extraction_warnings.append(prefixed)
+
+            last_nav = nav_results[-1]
             export_files = self.export_service.export_items(
                 execution_id=execution_id,
-                items=extraction.items,
+                items=all_items,
                 formats=request.output_formats,
             )
 
@@ -115,12 +187,12 @@ class AutomationService:
             record = record.model_copy(
                 update={
                     "status": AutomationStatus.COMPLETED,
-                    "final_url": nav_result.final_url,
-                    "items": extraction.items,
-                    "item_count": len(extraction.items),
-                    "validation_status": extraction.validation_status,
-                    "model": extraction.model,
-                    "warnings": [*warnings, *extraction.warnings],
+                    "final_url": last_nav.final_url,
+                    "items": all_items,
+                    "item_count": len(all_items),
+                    "validation_status": validation_status,
+                    "model": model_name,
+                    "warnings": [*warnings, *extraction_warnings],
                     "export_files": export_files,
                     "finished_at": finished_at,
                 }
@@ -131,7 +203,7 @@ class AutomationService:
                 extra={
                     "execution_id": str(execution_id),
                     "stage": "automation_complete",
-                    "url": nav_result.final_url,
+                    "url": last_nav.final_url,
                 },
             )
             return record
@@ -189,3 +261,12 @@ class AutomationService:
     def get_execution(self, execution_id: UUID) -> AutomationResponse | None:
         """Fetch an execution record by UUID."""
         return self.repository.get(execution_id)
+
+    def list_executions(self, *, limit: int = 50) -> list[AutomationResponse]:
+        """Return the most recent execution records, newest first."""
+        records = sorted(
+            self.repository.list_all(),
+            key=lambda record: record.started_at,
+            reverse=True,
+        )
+        return records[:limit]

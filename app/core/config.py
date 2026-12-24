@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     app_env: str = Field(default="development")
     app_host: str = Field(default="127.0.0.1")
     app_port: int = Field(default=8000, ge=1, le=65535)
+    api_key: str = Field(default="")
 
     gemini_api_key: str = Field(default="")
     gemini_model: str = Field(default="gemini-2.5-flash")

@@ -16,6 +16,7 @@ class ErrorCode(StrEnum):
     LLM_INVALID_OUTPUT = "LLM_INVALID_OUTPUT"
     VALIDATION_ERROR = "VALIDATION_ERROR"
     EXPORT_ERROR = "EXPORT_ERROR"
+    UNAUTHORIZED = "UNAUTHORIZED"
     INTERNAL_ERROR = "INTERNAL_ERROR"
 
 
@@ -89,3 +90,10 @@ class ExportError(WebPilotError):
 
     def __init__(self, message: str) -> None:
         super().__init__(ErrorCode.EXPORT_ERROR, message)
+
+
+class UnauthorizedError(WebPilotError):
+    """Raised when a request fails API key authentication."""
+
+    def __init__(self, message: str = "Missing or invalid API key.") -> None:
+        super().__init__(ErrorCode.UNAUTHORIZED, message)

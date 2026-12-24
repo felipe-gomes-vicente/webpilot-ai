@@ -1,8 +1,14 @@
 """FastAPI dependency providers."""
 
+import hmac
 from functools import lru_cache
+from typing import Annotated
+
+from fastapi import Depends, Security
+from fastapi.security import APIKeyHeader
 
 from app.core.config import Settings, get_settings
+from app.core.exceptions import UnauthorizedError
 from app.providers.base import LLMProvider
 from app.providers.gemini import GeminiProvider
 from app.repositories.base import ExecutionRepository
@@ -41,6 +47,21 @@ def get_llm_provider() -> LLMProvider | None:
 def get_export_service() -> ExportService:
     """Return an ExportService pointing to the configured EXPORT_DIR."""
     return ExportService(get_cached_settings().export_dir)
+
+
+_api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+
+
+def verify_api_key(
+    settings: Annotated[Settings, Depends(get_cached_settings)],
+    provided_key: Annotated[str | None, Security(_api_key_header)] = None,
+) -> None:
+    """Enforce constant-time X-API-Key validation when API_KEY is configured."""
+    expected_key = settings.api_key.strip()
+    if not expected_key:
+        return
+    if not provided_key or not hmac.compare_digest(provided_key.strip(), expected_key):
+        raise UnauthorizedError("Missing or invalid X-API-Key header.")
 
 
 def get_automation_service() -> AutomationService:

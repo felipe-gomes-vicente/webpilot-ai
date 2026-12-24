@@ -16,3 +16,4 @@ prd.md
 exports/*
 !exports/.gitkeep
 tests
+frontend
