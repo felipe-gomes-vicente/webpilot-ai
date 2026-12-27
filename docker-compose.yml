@@ -2,16 +2,40 @@ services:
   db:
     image: postgres:17-alpine
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:?Set POSTGRES_USER in .env} -d ${POSTGRES_DB:?Set POSTGRES_DB in .env}"]
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:?Set POSTGRES_USER in .env} -d ${POSTGRES_DB:?Set POSTGRES_DB in .env}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "REDISCLI_AUTH=\"${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}\" redis-cli ping | grep -q PONG",
+        ]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -21,8 +45,14 @@ services:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
+    init: true
+    shm_size: "1gb"
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     environment:
       APP_ENV: ${APP_ENV:-development}
@@ -30,6 +60,8 @@ services:
       APP_PORT: 8000
       API_KEY: ${API_KEY:-}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:?Set POSTGRES_USER in .env}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}@redis:6379/0
+      REDIS_QUEUE_NAME: ${REDIS_QUEUE_NAME:-webpilot:automations}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
       LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-30}
@@ -37,6 +69,7 @@ services:
       BROWSER_NAME: chromium
       BROWSER_HEADLESS: "true"
       BROWSER_TIMEOUT_MS: ${BROWSER_TIMEOUT_MS:-30000}
+      MAX_CONCURRENT_BROWSERS: ${MAX_CONCURRENT_BROWSERS:-3}
       MAX_PAGES_PER_EXECUTION: ${MAX_PAGES_PER_EXECUTION:-5}
       MAX_CONTENT_CHARS: ${MAX_CONTENT_CHARS:-30000}
       MAX_EXECUTION_SECONDS: ${MAX_EXECUTION_SECONDS:-120}
@@ -44,7 +77,7 @@ services:
       EXPORT_DIR: /app/exports
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./exports:/app/exports
     healthcheck:
@@ -59,6 +92,43 @@ services:
       timeout: 5s
       retries: 5
       start_period: 15s
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    shm_size: "1gb"
+    security_opt:
+      - no-new-privileges:true
+    command: ["python", "-m", "app.workers.runner"]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:?Set POSTGRES_USER in .env}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}@redis:6379/0
+      REDIS_QUEUE_NAME: ${REDIS_QUEUE_NAME:-webpilot:automations}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-30}
+      LLM_MAX_CORRECTION_RETRIES: ${LLM_MAX_CORRECTION_RETRIES:-1}
+      BROWSER_NAME: chromium
+      BROWSER_HEADLESS: "true"
+      BROWSER_TIMEOUT_MS: ${BROWSER_TIMEOUT_MS:-30000}
+      MAX_CONCURRENT_BROWSERS: ${MAX_CONCURRENT_BROWSERS:-3}
+      MAX_PAGES_PER_EXECUTION: ${MAX_PAGES_PER_EXECUTION:-5}
+      MAX_CONTENT_CHARS: ${MAX_CONTENT_CHARS:-30000}
+      MAX_EXECUTION_SECONDS: ${MAX_EXECUTION_SECONDS:-120}
+      ALLOWED_DOMAINS: ${ALLOWED_DOMAINS:-books.toscrape.com}
+      EXPORT_DIR: /app/exports
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      - ./exports:/app/exports
 
 volumes:
   pgdata:

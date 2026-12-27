@@ -93,8 +93,9 @@ def validate_url(
     *,
     resolver: ResolverFunc = default_dns_resolver,
     check_dns: bool = True,
+    require_allowlist: bool = True,
 ) -> str:
-    """Validate URL syntax, scheme, allowlist, and resolved IP safety.
+    """Validate URL syntax, scheme, allowlist (when required), and resolved IP safety.
 
     Returns the normalized URL string if safe; raises a WebPilotError subclass otherwise.
     """
@@ -130,7 +131,7 @@ def validate_url(
     if is_literal_ip and is_ip_blocked(hostname):
         raise UnsafeDestinationError(f"IP address '{hostname}' is blocked by security policy.")
 
-    if not is_host_allowed(hostname, allowed_domains):
+    if require_allowlist and not is_host_allowed(hostname, allowed_domains):
         raise DomainNotAllowedError(f"Domain '{hostname}' is not in the allowed domains list.")
 
     if check_dns:

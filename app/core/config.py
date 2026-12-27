@@ -1,6 +1,8 @@
 """Application settings loaded from environment variables."""
 
-from pydantic import Field, field_validator
+from typing import Self
+
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,10 +26,13 @@ class Settings(BaseSettings):
     llm_max_correction_retries: int = Field(default=1, ge=0, le=2)
 
     database_url: str = Field(default="")
+    redis_url: str = Field(default="")
+    redis_queue_name: str = Field(default="webpilot:automations")
 
     browser_name: str = Field(default="chromium")
     browser_headless: bool = Field(default=True)
     browser_timeout_ms: int = Field(default=30_000, ge=1_000, le=120_000)
+    max_concurrent_browsers: int = Field(default=3, ge=1, le=20)
 
     max_pages_per_execution: int = Field(default=5, ge=1, le=50)
     max_content_chars: int = Field(default=30_000, ge=500, le=500_000)
@@ -53,6 +58,12 @@ class Settings(BaseSettings):
         if normalized not in allowed:
             raise ValueError(f"LOG_LEVEL must be one of {sorted(allowed)}.")
         return normalized
+
+    @model_validator(mode="after")
+    def enforce_production_security(self) -> Self:
+        if self.app_env.strip().lower() == "production" and not self.api_key.strip():
+            raise ValueError("API_KEY must be configured when APP_ENV is 'production'.")
+        return self
 
     @property
     def allowed_domains_list(self) -> list[str]:

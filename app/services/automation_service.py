@@ -1,5 +1,6 @@
 """Application service orchestrating URL validation, navigation, and AI extraction."""
 
+import asyncio
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
@@ -33,12 +34,16 @@ class AutomationService:
         llm_provider: LLMProvider | None = None,
         navigator: Navigator | None = None,
         export_service: ExportService | None = None,
+        browser_semaphore: asyncio.Semaphore | None = None,
     ) -> None:
         self.settings = settings
         self.repository = repository
         self.llm_provider = llm_provider
         self._navigator_override = navigator
         self.export_service = export_service or ExportService(settings.export_dir)
+        self._browser_semaphore = browser_semaphore or asyncio.Semaphore(
+            settings.max_concurrent_browsers
+        )
 
     def queue_automation(self, request: AutomationRequest) -> AutomationResponse:
         """Create and persist a queued execution record for background processing."""
@@ -149,13 +154,14 @@ class AutomationService:
                 timeout_seconds=min(effective_timeout_s, self.settings.llm_timeout_seconds),
             )
 
-            if effective_max_pages > 1 and hasattr(navigator, "navigate_multiple"):
-                nav_results = await navigator.navigate_multiple(
-                    request.url,
-                    max_pages=effective_max_pages,
-                )
-            else:
-                nav_results = [await navigator.navigate_and_capture(request.url)]
+            async with self._browser_semaphore:
+                if effective_max_pages > 1 and hasattr(navigator, "navigate_multiple"):
+                    nav_results = await navigator.navigate_multiple(
+                        request.url,
+                        max_pages=effective_max_pages,
+                    )
+                else:
+                    nav_results = [await navigator.navigate_and_capture(request.url)]
 
             plan = await planner.create_plan(
                 instruction=request.instruction,

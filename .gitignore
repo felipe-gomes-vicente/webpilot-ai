@@ -1,6 +1,13 @@
 prd.md
 .env.example
 webpilot_dev.db
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+/export
+exports/*
+!exports/.gitkeep
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]

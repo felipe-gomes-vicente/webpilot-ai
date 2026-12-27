@@ -1033,6 +1033,9 @@ textarea {
   display: flex;
   align-items: center;
   gap: 10px;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
   padding: 10px 12px;
   color: var(--text);
   border: 1px solid var(--border);

@@ -1,5 +1,6 @@
 """FastAPI dependency providers."""
 
+import asyncio
 import hmac
 from functools import lru_cache
 from typing import Annotated
@@ -16,6 +17,7 @@ from app.repositories.in_memory import InMemoryExecutionRepository
 from app.repositories.sqlalchemy_repo import SqlAlchemyExecutionRepository
 from app.services.automation_service import AutomationService
 from app.services.export_service import ExportService
+from app.workers.queue import RedisTaskQueue
 
 
 @lru_cache(maxsize=1)
@@ -64,6 +66,24 @@ def verify_api_key(
         raise UnauthorizedError("Missing or invalid X-API-Key header.")
 
 
+@lru_cache(maxsize=1)
+def get_task_queue() -> RedisTaskQueue | None:
+    """Return a RedisTaskQueue when REDIS_URL is configured, otherwise None."""
+    settings = get_cached_settings()
+    if not settings.redis_url.strip():
+        return None
+    return RedisTaskQueue(
+        redis_url=settings.redis_url.strip(),
+        queue_name=settings.redis_queue_name,
+    )
+
+
+@lru_cache(maxsize=1)
+def get_browser_semaphore() -> asyncio.Semaphore:
+    """Return a process-wide semaphore bounding concurrent Chromium instances."""
+    return asyncio.Semaphore(get_cached_settings().max_concurrent_browsers)
+
+
 def get_automation_service() -> AutomationService:
     """Construct an AutomationService with configured dependencies."""
     return AutomationService(
@@ -71,4 +91,5 @@ def get_automation_service() -> AutomationService:
         repository=get_execution_repository(),
         llm_provider=get_llm_provider(),
         export_service=get_export_service(),
+        browser_semaphore=get_browser_semaphore(),
     )

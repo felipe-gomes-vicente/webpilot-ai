@@ -6,11 +6,12 @@ from uuid import UUID
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from fastapi.responses import FileResponse
 
-from app.api.dependencies import get_automation_service, verify_api_key
+from app.api.dependencies import get_automation_service, get_task_queue, verify_api_key
 from app.core.exceptions import ErrorCode
 from app.schemas.automation import AutomationRequest, AutomationResponse, OutputFormat
 from app.services.automation_service import AutomationService
 from app.services.export_service import MEDIA_TYPES
+from app.workers.queue import RedisTaskQueue
 
 router = APIRouter(
     prefix="/automations",
@@ -56,10 +57,14 @@ async def create_automation_async(
     payload: AutomationRequest,
     background_tasks: BackgroundTasks,
     service: Annotated[AutomationService, Depends(get_automation_service)],
+    task_queue: Annotated[RedisTaskQueue | None, Depends(get_task_queue)],
 ) -> AutomationResponse:
-    """Enqueue an automation and return 202 Accepted immediately with status='queued'."""
+    """Enqueue an automation in Redis (when configured) or FastAPI BackgroundTasks."""
     record = service.queue_automation(payload)
-    background_tasks.add_task(service.execute_queued, record.execution_id, payload)
+    if task_queue is not None:
+        task_queue.enqueue(record.execution_id, payload)
+    else:
+        background_tasks.add_task(service.execute_queued, record.execution_id, payload)
     return record
 
 

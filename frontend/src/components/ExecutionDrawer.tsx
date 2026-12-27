@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { api } from "../api";
-import type { AutomationResponse, ScalarValue } from "../types";
+import { ApiError, api } from "../api";
+import type { AutomationResponse, OutputFormat, ScalarValue } from "../types";
 import {
   exportFormatFromFile,
   formatDateTime,
   formatDuration,
   isActive,
+  isSafeHttpUrl,
   shortId,
 } from "../format";
 import { AlertIcon, CloseIcon, DownloadIcon, ExternalIcon } from "./Icons";
@@ -24,7 +25,22 @@ function renderValue(value: ScalarValue) {
 
 export function ExecutionDrawer({ execution, onClose }: Props) {
   const [copied, setCopied] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const open = execution !== null;
+
+  useEffect(() => {
+    setDownloadError(null);
+  }, [execution?.execution_id]);
+
+  const handleDownload = async (format: OutputFormat, filename: string) => {
+    if (!execution) return;
+    setDownloadError(null);
+    try {
+      await api.downloadExport(execution.execution_id, format, filename);
+    } catch (err) {
+      setDownloadError(err instanceof ApiError ? err.message : "Failed to download export file.");
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -97,9 +113,13 @@ export function ExecutionDrawer({ execution, onClose }: Props) {
                 <div>
                   <dt>Source</dt>
                   <dd>
-                    <a href={execution.source_url} target="_blank" rel="noopener noreferrer">
-                      {execution.source_url} <ExternalIcon width={13} height={13} />
-                    </a>
+                    {isSafeHttpUrl(execution.source_url) ? (
+                      <a href={execution.source_url} target="_blank" rel="noopener noreferrer">
+                        {execution.source_url} <ExternalIcon width={13} height={13} />
+                      </a>
+                    ) : (
+                      <span className="mono">{execution.source_url}</span>
+                    )}
                   </dd>
                 </div>
                 {execution.final_url && execution.final_url !== execution.source_url && (
@@ -153,21 +173,26 @@ export function ExecutionDrawer({ execution, onClose }: Props) {
               {execution.export_files.length > 0 && (
                 <section className="section">
                   <h3 className="section__title">Exports</h3>
+                  {downloadError && (
+                    <p className="form__error" role="alert">
+                      {downloadError}
+                    </p>
+                  )}
                   <div className="exports">
                     {execution.export_files.map((file) => {
                       const format = exportFormatFromFile(file);
                       if (!format) return null;
                       return (
-                        <a
+                        <button
                           key={file}
+                          type="button"
                           className={`export export--${format}`}
-                          href={api.exportUrl(execution.execution_id, format)}
-                          download
+                          onClick={() => void handleDownload(format, file)}
                         >
                           <span className="export__ext">{format.toUpperCase()}</span>
                           <span className="export__name mono">{file}</span>
                           <DownloadIcon />
-                        </a>
+                        </button>
                       );
                     })}
                   </div>

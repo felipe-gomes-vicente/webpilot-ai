@@ -27,6 +27,15 @@ export function formatDuration(start: string, end: string | null): string {
   return `${(ms / 1000).toFixed(1)} s`;
 }
 
+export function isSafeHttpUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export function hostnameOf(url: string): string {
   try {
     return new URL(url).hostname;

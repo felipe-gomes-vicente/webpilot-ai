@@ -99,4 +99,26 @@ export const api = {
     }),
   exportUrl: (executionId: string, format: OutputFormat) =>
     `${API_BASE}/automations/${encodeURIComponent(executionId)}/export?format=${format}`,
+  downloadExport: async (executionId: string, format: OutputFormat, filename: string) => {
+    const apiKey = getStoredApiKey();
+    const response = await fetch(
+      `${API_BASE}/automations/${encodeURIComponent(executionId)}/export?format=${format}`,
+      {
+        headers: apiKey ? { "X-API-Key": apiKey } : {},
+      },
+    );
+    if (!response.ok) throw await parseError(response);
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    try {
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  },
 };

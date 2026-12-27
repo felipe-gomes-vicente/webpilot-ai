@@ -84,19 +84,31 @@ class Navigator:
         ) as manager:
             context, page = await manager.new_page()
             try:
+                dns_cache: dict[str, list[str]] = {}
+
+                def cached_resolver(hostname: str) -> list[str]:
+                    if hostname not in dns_cache:
+                        dns_cache[hostname] = self.resolver(hostname)
+                    return dns_cache[hostname]
 
                 async def enforce_policy(route: Route) -> None:
                     req = route.request
-                    if req.is_navigation_request() and req.frame == page.main_frame:
-                        try:
-                            validate_url(
-                                req.url,
-                                self.allowed_domains,
-                                resolver=self.resolver,
-                            )
-                        except WebPilotError:
-                            await route.abort("blockedbyclient")
-                            return
+                    # Sub-resource data:/blob: assets make no network request
+                    if not req.is_navigation_request() and req.url.lower().startswith(
+                        ("data:", "blob:")
+                    ):
+                        await route.continue_()
+                        return
+                    try:
+                        validate_url(
+                            req.url,
+                            self.allowed_domains,
+                            resolver=cached_resolver,
+                            require_allowlist=req.is_navigation_request(),
+                        )
+                    except WebPilotError:
+                        await route.abort("blockedbyclient")
+                        return
                     await route.continue_()
 
                 await page.route("**/*", enforce_policy)

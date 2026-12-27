@@ -18,6 +18,17 @@ MEDIA_TYPES: dict[OutputFormat, str] = {
     OutputFormat.XLSX: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 }
 
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def sanitize_spreadsheet_value(value: object) -> object:
+    """Neutralize spreadsheet formula injection (CWE-1236) on untrusted string cells."""
+    if isinstance(value, str) and (
+        value.startswith(_FORMULA_PREFIXES) or value.lstrip().startswith(("=", "+", "-", "@"))
+    ):
+        return f"'{value}"
+    return value
+
 
 class ExportService:
     """Exports extracted items to validated files inside a controlled directory."""
@@ -50,11 +61,13 @@ class ExportService:
     ) -> list[dict[str, object]]:
         rows: list[dict[str, object]] = []
         for item in items:
-            row: dict[str, object] = {col: item.data.get(col) for col in columns}
-            row["source_url"] = item.source_url
-            row["source_title"] = item.source_title
+            row: dict[str, object] = {
+                col: sanitize_spreadsheet_value(item.data.get(col)) for col in columns
+            }
+            row["source_url"] = sanitize_spreadsheet_value(item.source_url)
+            row["source_title"] = sanitize_spreadsheet_value(item.source_title)
             row["extracted_at"] = item.extracted_at.isoformat()
-            row["validation_status"] = item.validation_status
+            row["validation_status"] = sanitize_spreadsheet_value(item.validation_status)
             rows.append(row)
         return rows
 
@@ -145,7 +158,13 @@ class ExportService:
         sheet = workbook.active
         assert sheet is not None
         sheet.title = "Extracted Data"
-        sheet.append(headers)
-        for row in rows:
+        safe_headers = [str(sanitize_spreadsheet_value(header)) for header in headers]
+        sheet.append(safe_headers)
+        for cell in sheet[1]:
+            cell.data_type = "s"
+        for row_idx, row in enumerate(rows, start=2):
             sheet.append([row.get(col) for col in headers])
+            for cell in sheet[row_idx]:
+                if isinstance(cell.value, str):
+                    cell.data_type = "s"
         workbook.save(path)
