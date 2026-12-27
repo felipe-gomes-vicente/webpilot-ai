@@ -1,5 +1,8 @@
 name: CI
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [developer, main]
@@ -23,6 +26,9 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
+
+      - name: Audit Python dependencies for CVEs
+        run: pip-audit --skip-editable
 
       - name: Install Playwright Chromium
         run: playwright install --with-deps chromium

@@ -5,7 +5,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from app.api.dependencies import get_automation_service
+from app.api.dependencies import get_automation_service, get_task_queue
 from app.core.config import Settings
 from app.core.exceptions import DomainNotAllowedError, ErrorCode
 from app.main import create_app
@@ -13,6 +13,7 @@ from app.repositories.in_memory import InMemoryExecutionRepository
 from app.schemas.browser import NavigationResult, PageContent
 from app.services.automation_service import AutomationService
 from app.services.export_service import ExportService
+from app.workers.queue import QueuedJob
 
 
 class FakeNavigator:
@@ -147,3 +148,42 @@ def test_async_automation_records_failed_status_on_error(tmp_path: Path) -> None
     failed = get_resp.json()
     assert failed["status"] == "failed"
     assert failed["errors"][0]["code"] == ErrorCode.DOMAIN_NOT_ALLOWED
+
+
+def test_async_automation_enqueues_to_redis_when_configured(tmp_path: Path) -> None:
+    settings = Settings(allowed_domains="books.toscrape.com")
+    repo = InMemoryExecutionRepository()
+    enqueued: list[QueuedJob] = []
+
+    class FakeQueue:
+        def enqueue(self, execution_id, request):  # type: ignore[no-untyped-def]
+            job = QueuedJob(execution_id=execution_id, request=request)
+            enqueued.append(job)
+            return job
+
+    service = AutomationService(
+        settings=settings,
+        repository=repo,
+        llm_provider=FakeLLMProvider([]),
+        navigator=FakeNavigator(),  # type: ignore[arg-type]
+        export_service=ExportService(tmp_path),
+    )
+    application = create_app()
+    application.dependency_overrides[get_automation_service] = lambda: service
+    application.dependency_overrides[get_task_queue] = FakeQueue
+    client = TestClient(application)
+
+    resp = client.post(
+        "/api/v1/automations/async",
+        json={"url": "https://books.toscrape.com/", "instruction": "Extract books."},
+    )
+    assert resp.status_code == 202
+    data = resp.json()
+    assert data["status"] == "queued"
+    assert len(enqueued) == 1
+    assert str(enqueued[0].execution_id) == data["execution_id"]
+
+    # Must stay queued because the external worker has not consumed it yet
+    get_resp = client.get(f"/api/v1/automations/{data['execution_id']}")
+    assert get_resp.status_code == 200
+    assert get_resp.json()["status"] == "queued"
