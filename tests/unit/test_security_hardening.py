@@ -2,6 +2,7 @@
 
 import csv
 import json
+import secrets
 from pathlib import Path
 from uuid import uuid4
 
@@ -21,8 +22,9 @@ def test_production_env_requires_non_empty_api_key() -> None:
     with pytest.raises(ValidationError, match="API_KEY"):
         Settings(app_env="production", api_key="   ")
 
-    prod_ok = Settings(app_env="production", api_key="strong-prod-secret")
-    assert prod_ok.api_key == "strong-prod-secret"
+    dummy_key = secrets.token_urlsafe(16)
+    prod_ok = Settings(app_env="production", api_key=dummy_key)
+    assert prod_ok.api_key == dummy_key
 
     dev_ok = Settings(app_env="development", api_key="")
     assert dev_ok.api_key == ""

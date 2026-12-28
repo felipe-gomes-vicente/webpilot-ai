@@ -75,6 +75,10 @@ def test_export_service_generates_readable_json_csv_and_xlsx(tmp_path: Path) -> 
     assert len(values) == 3
     assert "title" in values[0]
     assert "A Light in the Attic" in values[1]
+    assert sheet.freeze_panes == "A2"
+    assert sheet.auto_filter.ref is not None
+    assert sheet.cell(row=1, column=1).font.bold is True
+    assert sheet.column_dimensions["A"].width >= 14
 
 
 def test_export_service_handles_empty_items(tmp_path: Path) -> None:

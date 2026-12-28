@@ -7,6 +7,8 @@ from pathlib import Path
 from uuid import UUID
 
 from openpyxl import Workbook
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.utils import get_column_letter
 
 from app.core.exceptions import ExportError
 from app.schemas.automation import OutputFormat
@@ -145,26 +147,108 @@ class ExportService:
 
     def _write_xlsx(self, path: Path, *, items: Sequence[ExtractedItem]) -> None:
         data_columns = self._collect_columns(items)
-        headers = [
-            *data_columns,
+        meta_columns = [
             "source_url",
             "source_title",
             "extracted_at",
             "validation_status",
         ]
+        headers = [*data_columns, *meta_columns]
         rows = self._build_rows(items, data_columns)
 
         workbook = Workbook()
         sheet = workbook.active
         assert sheet is not None
         sheet.title = "Extracted Data"
+        sheet.views.sheetView[0].showGridLines = False
+
+        # Palette & reusable styles
+        data_header_fill = PatternFill(fill_type="solid", start_color="1E293B", end_color="1E293B")
+        meta_header_fill = PatternFill(fill_type="solid", start_color="334155", end_color="334155")
+        zebra_fill = PatternFill(fill_type="solid", start_color="F8FAFC", end_color="F8FAFC")
+        white_fill = PatternFill(fill_type="solid", start_color="FFFFFF", end_color="FFFFFF")
+        valid_fill = PatternFill(fill_type="solid", start_color="DCFCE7", end_color="DCFCE7")
+
+        header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+        body_font = Font(name="Calibri", size=10, color="0F172A")
+        meta_font = Font(name="Calibri", size=9, color="475569")
+        valid_font = Font(name="Calibri", size=10, bold=True, color="166534")
+
+        thin_gray = Side(style="thin", color="CBD5E1")
+        medium_accent = Side(style="medium", color="6366F1")
+        divider_side = Side(style="medium", color="64748B")
+
+        # Write styled header row
         safe_headers = [str(sanitize_spreadsheet_value(header)) for header in headers]
         sheet.append(safe_headers)
-        for cell in sheet[1]:
+        sheet.row_dimensions[1].height = 28
+        first_meta_col = len(data_columns) + 1
+
+        for col_idx, cell in enumerate(sheet[1], start=1):
+            is_meta = col_idx >= first_meta_col
             cell.data_type = "s"
+            cell.font = header_font
+            cell.fill = meta_header_fill if is_meta else data_header_fill
+            cell.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+            cell.border = Border(
+                top=thin_gray,
+                bottom=medium_accent,
+                left=divider_side if (is_meta and col_idx == first_meta_col) else thin_gray,
+                right=thin_gray,
+            )
+
+        # Write styled data rows with clear borders, zebra striping, and metadata divider
         for row_idx, row in enumerate(rows, start=2):
             sheet.append([row.get(col) for col in headers])
-            for cell in sheet[row_idx]:
+            sheet.row_dimensions[row_idx].height = 22
+            row_fill = zebra_fill if row_idx % 2 == 1 else white_fill
+
+            for col_idx, cell in enumerate(sheet[row_idx], start=1):
+                col_name = headers[col_idx - 1]
+                is_meta = col_idx >= first_meta_col
+                is_numeric = isinstance(cell.value, (int, float)) and not isinstance(
+                    cell.value, bool
+                )
+
                 if isinstance(cell.value, str):
                     cell.data_type = "s"
+
+                cell.border = Border(
+                    top=thin_gray,
+                    bottom=thin_gray,
+                    left=divider_side if (is_meta and col_idx == first_meta_col) else thin_gray,
+                    right=thin_gray,
+                )
+
+                if col_name == "validation_status" and cell.value == "valid":
+                    cell.fill = valid_fill
+                    cell.font = valid_font
+                    cell.alignment = Alignment(horizontal="center", vertical="center")
+                else:
+                    cell.fill = row_fill
+                    cell.font = meta_font if is_meta else body_font
+                    cell.alignment = Alignment(
+                        horizontal="right" if is_numeric else "left",
+                        vertical="center",
+                        wrap_text=True,
+                    )
+
+        # Auto-fit column widths with generous padding for readability
+        for col_idx, header in enumerate(headers, start=1):
+            max_len = len(header)
+            for row in rows:
+                value = row.get(header)
+                if value is not None:
+                    max_len = max(max_len, len(str(value)))
+            width = min(max(max_len + 4, 14), 48)
+            sheet.column_dimensions[get_column_letter(col_idx)].width = width
+
+        # Freeze header row, enable auto-filter, and configure landscape print layout
+        sheet.freeze_panes = "A2"
+        sheet.auto_filter.ref = sheet.dimensions
+        sheet.page_setup.orientation = sheet.ORIENTATION_LANDSCAPE
+        sheet.sheet_properties.pageSetUpPr.fitToPage = True
+        sheet.page_setup.fitToWidth = 1
+        sheet.page_setup.fitToHeight = 0
+
         workbook.save(path)

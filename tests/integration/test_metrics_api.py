@@ -1,5 +1,6 @@
 """Integration tests for GET /api/v1/metrics endpoint."""
 
+import secrets
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -15,7 +16,8 @@ from app.services.automation_service import AutomationService
 
 
 def test_metrics_endpoint_returns_aggregated_values_and_respects_auth() -> None:
-    settings = Settings(api_key="metrics-secret")
+    expected_key = secrets.token_urlsafe(16)
+    settings = Settings(api_key=expected_key)
     repo = InMemoryExecutionRepository()
     repo.save(
         AutomationResponse(
@@ -37,7 +39,7 @@ def test_metrics_endpoint_returns_aggregated_values_and_respects_auth() -> None:
 
     assert client.get("/api/v1/metrics").status_code == 401
 
-    resp = client.get("/api/v1/metrics", headers={"X-API-Key": "metrics-secret"})
+    resp = client.get("/api/v1/metrics", headers={"X-API-Key": expected_key})
     assert resp.status_code == 200
     data = resp.json()
     assert data["total_executions"] == 1
