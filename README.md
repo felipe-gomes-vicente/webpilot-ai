@@ -8,6 +8,16 @@ AI-powered web automation and structured data extraction using Python, Playwrigh
 
 WebPilot AI combines deterministic browser automation (Playwright + Chromium) with strict URL security controls (allowlist and SSRF protection) to capture structured page content safely.
 
+## Live Demo
+
+![WebPilot AI Demo](docs/assets/webpilot-demo.gif)
+
+### Full-resolution video (`1440×900`, H.264)
+
+<video src="https://raw.githubusercontent.com/felipe-gomes-vicente/webpilot-ai/main/docs/assets/webpilot-demo.mp4" controls width="100%"></video>
+
+[Open `webpilot-demo.mp4` directly](https://raw.githubusercontent.com/felipe-gomes-vicente/webpilot-ai/main/docs/assets/webpilot-demo.mp4)
+
 ## Implemented Features (Phase 0 – Phase 7.6)
 
 - Project setup with `pyproject.toml`, virtual environment, `ruff` (linting/formatting), and `pytest`.
@@ -115,9 +125,9 @@ Variables in `.env` (defaults shown in `.env.example`):
 | `POSTGRES_DB` | PostgreSQL database name (required by `docker-compose.yml`) | *(required in `.env`)* |
 | `POSTGRES_USER` | PostgreSQL username (required by `docker-compose.yml`) | *(required in `.env`)* |
 | `POSTGRES_PASSWORD` | PostgreSQL password (required by `docker-compose.yml`) | *(required in `.env`)* |
-| `DATABASE_URL` | SQLAlchemy DB URL (e.g. `postgresql+psycopg://user:pass@localhost:5432/webpilot`). Empty uses in-memory storage. | *(empty)* |
+| `DATABASE_URL` | SQLAlchemy DB URL (e.g. `postgresql+psycopg://<USER>:<PASSWORD>@localhost:5432/webpilot`). Empty uses in-memory storage. | *(empty)* |
 | `REDIS_PASSWORD` | Redis password (required by `docker-compose.yml` for `--requirepass`) | *(required in `.env`)* |
-| `REDIS_URL` | Redis URL for distributed async queue (e.g. `redis://:pass@localhost:6379/0`). Empty uses in-process `BackgroundTasks`. | *(empty)* |
+| `REDIS_URL` | Redis URL for distributed async queue (e.g. `redis://:<PASSWORD>@localhost:6379/0`). Empty uses in-process `BackgroundTasks`. | *(empty)* |
 | `REDIS_QUEUE_NAME` | Redis list key for queued automation jobs | `webpilot:automations` |
 | `BROWSER_NAME` | Browser engine (`chromium` only in MVP) | `chromium` |
 | `BROWSER_HEADLESS` | Run browser in headless mode | `true` |
