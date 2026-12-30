@@ -10,13 +10,13 @@ WebPilot AI combines deterministic browser automation (Playwright + Chromium) wi
 
 ## Live Demo
 
-![WebPilot AI Demo](docs/assets/webpilot-demo.gif)
+![WebPilot AI Promo Demo](docs/assets/webpilot-promo.gif)
 
-### Full-resolution video (`1440×900`, H.264)
+### Full-resolution video (`1280×720`, H.264)
 
-<video src="https://raw.githubusercontent.com/felipe-gomes-vicente/webpilot-ai/main/docs/assets/webpilot-demo.mp4" controls width="100%"></video>
+<video src="https://raw.githubusercontent.com/felipe-gomes-vicente/webpilot-ai/main/docs/assets/webpilot-promo.mp4" controls width="100%"></video>
 
-[Open `webpilot-demo.mp4` directly](https://raw.githubusercontent.com/felipe-gomes-vicente/webpilot-ai/main/docs/assets/webpilot-demo.mp4)
+[Open `webpilot-promo.mp4` directly](https://raw.githubusercontent.com/felipe-gomes-vicente/webpilot-ai/main/docs/assets/webpilot-promo.mp4)
 
 ## Implemented Features (Phase 0 – Phase 7.6)
 
